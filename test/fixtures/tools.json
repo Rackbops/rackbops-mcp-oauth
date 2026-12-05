@@ -49,7 +49,16 @@
         "type": "object",
         "properties": {
           "how": {
-            "enum": ["tool", "duplicate", "upstream", "bug", "bad_output", "picture"]
+            "enum": [
+              "tool",
+              "duplicate",
+              "upstream",
+              "bug",
+              "bad_output",
+              "picture",
+              "mapper_throws",
+              "mapper_shape"
+            ]
           }
         },
         "required": ["how"],

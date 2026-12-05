@@ -23,6 +23,8 @@ export interface ToolServerOptions<Ctx> {
   name: string
   /** The name people see (`Meals for Two (dev)`). */
   title: string
+  /** The app's version, reported as `serverInfo.version` (the one `/healthz` shows). Default "0.0.0". */
+  version?: string
   /** The server's instructions, which ChatGPT and claude.ai show the model on connect. */
   instructions: string
   registry: Registry<Ctx>
@@ -36,6 +38,9 @@ export interface ToolServerOptions<Ctx> {
   /** Longest error message sent; longer ones are cut. Default 2000. */
   maxErrorMessage?: number
 }
+
+const AFTER_RUN_MESSAGE =
+  "Internal error after the tool ran: any change it makes may already be saved. Read it back before retrying."
 
 function errorResult(code: string, message: string, max: number, result?: unknown) {
   const body = { code, message: message.slice(0, max), ...(result === undefined ? {} : { result }) }
@@ -70,7 +75,7 @@ export function buildToolServerFactory<Ctx>(options: ToolServerOptions<Ctx>): Mc
     const clientName = mctx.authInfo?.extra?.client
     const client = typeof clientName === "string" && clientName !== "" ? clientName : "unknown"
     const server = new Server(
-      { name, title: options.title, version: "0.0.0" },
+      { name, title: options.title, version: options.version ?? "0.0.0" },
       { capabilities: { tools: {} }, instructions: options.instructions },
     )
 
@@ -113,7 +118,9 @@ export function buildToolServerFactory<Ctx>(options: ToolServerOptions<Ctx>): Mc
         output = label(tool, output)
         if (!outputValidate(output)) {
           console.error(`${name}: ${tool} produced output failing its own outputSchema`)
-          return errorResult("INTERNAL", "Internal error.", max)
+          // The handler has run, so a write it makes is already saved (Meals for Two #747): say so,
+          // so the caller reads it back instead of repeating the write.
+          return errorResult("INTERNAL", AFTER_RUN_MESSAGE, max)
         }
         // The contract's response rule: the text block is the same sentence as structuredContent.summary.
         const structured = output as Record<string, unknown>
@@ -126,8 +133,16 @@ export function buildToolServerFactory<Ctx>(options: ToolServerOptions<Ctx>): Mc
           // A stored answer carried on the error is labelled like a fresh one.
           return errorResult(err.code, err.message, max, label(tool, err.result))
         }
-        const mapped = options.mapError?.(err)
-        if (mapped !== undefined) return errorResult(mapped.code, mapped.message, max)
+        let mapped: { code: string; message: string } | undefined
+        try {
+          mapped = options.mapError?.(err)
+        } catch (mapErr) {
+          // A broken mapper must not turn the answer into a protocol error carrying its message.
+          console.error(`${name}: mapError threw while mapping a ${tool} error:`, mapErr)
+        }
+        if (typeof mapped?.code === "string" && typeof mapped.message === "string") {
+          return errorResult(mapped.code, mapped.message, max)
+        }
         // Never return err.message: it may carry a path, a URL or a raw driver error.
         console.error(`${name}: ${tool} threw an unexpected error:`, err)
         return errorResult("INTERNAL", "Internal error.", max)

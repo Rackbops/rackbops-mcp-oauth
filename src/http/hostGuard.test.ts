@@ -33,6 +33,11 @@ describe("parsePublicHosts", () => {
     for (const bad of ["https://x", "x:443", "x/y", "*.x.com", "u@x", "a b", "x?y", "x#y", "[x"])
       expect(() => parsePublicHosts(bad), bad).toThrow(/bare hostname/)
   })
+
+  it("throws on a list that names no host, which would 403 every public request", () => {
+    for (const empty of ["", ",", " , "])
+      expect(() => parsePublicHosts(empty), JSON.stringify(empty)).toThrow(/names no hostname/)
+  })
 })
 
 describe("createHostCheck", () => {

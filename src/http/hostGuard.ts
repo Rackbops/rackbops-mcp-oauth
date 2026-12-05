@@ -38,7 +38,7 @@ export function isPlainHostHeader(value: string | undefined): boolean {
  *  the real hostname with nothing in the log. */
 export function parsePublicHosts(value: string | undefined): string[] {
   if (value === undefined) return []
-  return value
+  const hosts = value
     .split(",")
     .map((entry) => entry.trim())
     .filter((entry) => entry.length > 0)
@@ -59,6 +59,10 @@ export function parsePublicHosts(value: string | undefined): string[] {
         throw new Error(`public host "${entry}" is not a valid hostname`)
       }
     })
+  // "," or " , " names no host: every public request would get 403 with nothing in the log
+  // (Meals for Two #731).
+  if (hosts.length === 0) throw new Error(`public hosts "${value}" names no hostname`)
+  return hosts
 }
 
 /** The rate-limit source: with `headerName` set (the tunnel's client-IP header, `CF-Connecting-IP`)

@@ -37,6 +37,8 @@ const APP: OAuthApp = {
 }
 
 class Upstream extends Error {}
+class MapperThrows extends Error {}
+class MapperShape extends Error {}
 
 interface Ctx {
   caller: Caller
@@ -59,6 +61,10 @@ const registry = buildRegistry<Ctx>(contract, {
         throw new Upstream("http://10.0.0.5/secret-path refused")
       case "bad_output":
         return { summary: "x", extra: true }
+      case "mapper_throws":
+        throw new MapperThrows("/srv/app/upstream.sock gone")
+      case "mapper_shape":
+        throw new MapperShape("/srv/app/upstream.sock gone")
       case "picture":
         return withContent({ summary: "A picture." }, [
           { type: "image", data: "AAAA", mimeType: "image/png" },
@@ -100,9 +106,13 @@ function build(options: { perMinute?: number; after?: () => void } = {}) {
       instructions: "Test instructions.",
       registry,
       context: (caller) => ({ caller }),
+      version: "9.8.7",
       environment: "dev",
-      mapError: (err) =>
-        err instanceof Upstream ? { code: "UNAVAILABLE", message: "Try again." } : undefined,
+      mapError: (err) => {
+        if (err instanceof MapperThrows) throw new Error("mapError bug")
+        if (err instanceof MapperShape) return { code: "UNAVAILABLE" } as never
+        return err instanceof Upstream ? { code: "UNAVAILABLE", message: "Try again." } : undefined
+      },
       maxErrorMessage: 40,
     }),
     bodyCap: 64 * 1024,
@@ -284,10 +294,25 @@ describe("the tool dispatch", () => {
     expect(bug.isError).toBe(true)
     expect(errorBody(bug)).toEqual({ code: "INTERNAL", message: "Internal error." })
     expect(JSON.stringify(bug)).not.toContain("sqlite")
+    // Output failing its own schema means the handler ran: warn that a write may be saved (cut at 40).
     expect(errorBody(await call("bad_output"))).toEqual({
       code: "INTERNAL",
-      message: "Internal error.",
+      message: "Internal error after the tool ran: any c",
     })
+    // A mapError that throws, or answers without a message, still yields INTERNAL, not its text.
+    for (const how of ["mapper_throws", "mapper_shape"]) {
+      const broken = await call(how)
+      expect(errorBody(broken), how).toEqual({ code: "INTERNAL", message: "Internal error." })
+      expect(JSON.stringify(broken), how).not.toMatch(/mapError bug|upstream\.sock/)
+    }
+    await c.close()
+  })
+
+  it("reports the app's version as serverInfo.version", async () => {
+    open = build()
+    const { access } = await connect(open.req, { issuer: ISSUER, redirect: CALLBACK })
+    const c = await client(open, access)
+    expect(c.getServerVersion()?.version).toBe("9.8.7")
     await c.close()
   })
 
