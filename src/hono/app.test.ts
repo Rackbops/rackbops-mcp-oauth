@@ -39,6 +39,7 @@ const APP: OAuthApp = {
 class Upstream extends Error {}
 class MapperThrows extends Error {}
 class MapperShape extends Error {}
+class MapperNoCode extends Error {}
 
 interface Ctx {
   caller: Caller
@@ -65,6 +66,8 @@ const registry = buildRegistry<Ctx>(contract, {
         throw new MapperThrows("/srv/app/upstream.sock gone")
       case "mapper_shape":
         throw new MapperShape("/srv/app/upstream.sock gone")
+      case "mapper_nocode":
+        throw new MapperNoCode("/srv/app/upstream.sock gone")
       case "picture":
         return withContent({ summary: "A picture." }, [
           { type: "image", data: "AAAA", mimeType: "image/png" },
@@ -75,7 +78,7 @@ const registry = buildRegistry<Ctx>(contract, {
   },
 })
 
-function build(options: { perMinute?: number; after?: () => void } = {}) {
+function build(options: { perMinute?: number; after?: () => void; maxErrorMessage?: number } = {}) {
   const now = { t: Date.now() }
   const logs: Record<string, unknown>[] = []
   const identity = fakeIdentity({ sub: "usr-anne", name: "Anne", roles: ["member"] })
@@ -111,9 +114,10 @@ function build(options: { perMinute?: number; after?: () => void } = {}) {
       mapError: (err) => {
         if (err instanceof MapperThrows) throw new Error("mapError bug")
         if (err instanceof MapperShape) return { code: "UNAVAILABLE" } as never
+        if (err instanceof MapperNoCode) return { message: "Try again." } as never
         return err instanceof Upstream ? { code: "UNAVAILABLE", message: "Try again." } : undefined
       },
-      maxErrorMessage: 40,
+      maxErrorMessage: options.maxErrorMessage ?? 40,
     }),
     bodyCap: 64 * 1024,
     perMinute: options.perMinute ?? 60,
@@ -300,11 +304,25 @@ describe("the tool dispatch", () => {
       message: "Internal error after the tool ran: any c",
     })
     // A mapError that throws, or answers without a message, still yields INTERNAL, not its text.
-    for (const how of ["mapper_throws", "mapper_shape"]) {
+    for (const how of ["mapper_throws", "mapper_shape", "mapper_nocode"]) {
       const broken = await call(how)
       expect(errorBody(broken), how).toEqual({ code: "INTERNAL", message: "Internal error." })
       expect(JSON.stringify(broken), how).not.toMatch(/mapError bug|upstream\.sock/)
     }
+    await c.close()
+  })
+
+  it("warns, in full, that a change may be saved when output fails its own schema", async () => {
+    open = build({ maxErrorMessage: 2000 })
+    const { access } = await connect(open.req, { issuer: ISSUER, redirect: CALLBACK })
+    const c = await client(open, access)
+    expect(errorBody(await c.callTool({ name: "fail", arguments: { how: "bad_output" } }))).toEqual(
+      {
+        code: "INTERNAL",
+        message:
+          "Internal error after the tool ran: any change it makes may already be saved. Read it back before retrying.",
+      },
+    )
     await c.close()
   })
 

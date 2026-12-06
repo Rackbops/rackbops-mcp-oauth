@@ -57,7 +57,8 @@
               "bad_output",
               "picture",
               "mapper_throws",
-              "mapper_shape"
+              "mapper_shape",
+              "mapper_nocode"
             ]
           }
         },

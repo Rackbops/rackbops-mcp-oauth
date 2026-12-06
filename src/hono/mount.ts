@@ -84,10 +84,11 @@ export interface MountMcpOptions {
   bodyCap: number
   /** Calls per person per minute; over it answers 429 with `Retry-After`. */
   perMinute: number
-  /** Runs once per authenticated `/mcp` call, when the SDK hands back its response (Meals for Two
-   *  publishes its changes here). For a streamed (`text/event-stream`) answer that can be before a
-   *  handler that awaits has finished, so it must not assume the call's writes are done. It must not
-   *  throw: a throw replaces the call's answer with the app's error response. */
+  /** Runs once per authenticated `/mcp` call that passes the rate limit, when the SDK hands back its
+   *  response (Meals for Two publishes its changes here). For a streamed (`text/event-stream`)
+   *  answer that can be before a handler that awaits has finished, so it must not assume the call's
+   *  writes are done. It must not throw: a throw replaces the call's answer with the app's error
+   *  response. */
   after?: () => void
   /** Epoch milliseconds. */
   clock?: () => number
