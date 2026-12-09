@@ -1,6 +1,6 @@
 {
   "name": "@rackbops/mcp-oauth",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "description": "OAuth 2.1 authorization server for remote MCP servers (DCR, PKCE S256, consent behind a usr sign-in, token, refresh rotation, SQLite grants store), plus the shared MCP server pieces: tool registry and dispatch, bearer gate, Host guard, request trace, usr role checks and delegation tokens.",
   "license": "MIT",
   "type": "module",
