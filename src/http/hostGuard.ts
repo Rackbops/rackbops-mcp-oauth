@@ -53,6 +53,11 @@ export function parsePublicHosts(value: string | undefined): string[] {
           `public host "${entry}" must be a bare hostname: no scheme, port, path, credentials or wildcard`,
         )
       }
+      if (!bracketed && entry.endsWith(".")) {
+        throw new Error(
+          `public host "${entry}" must not end with a dot: the Host header never carries one, so it could never match`,
+        )
+      }
       try {
         return new URL(`http://${entry}`).hostname
       } catch {

@@ -99,6 +99,7 @@ function build(options: { perMinute?: number; after?: () => void; maxErrorMessag
   app.use("*", hostGuard([HOST]))
   app.get("/healthz", (c) => c.json({ ok: true }))
   app.get("/signed/:token", (c) => c.json({ ok: true }))
+  app.get("/go", () => Response.redirect(`${ISSUER}/healthz`, 302))
   mountOAuth(app, { oauth, store, identity, source: () => "203.0.113.9", clock: () => now.t })
   const close = mountMcp(app, {
     oauth,
@@ -189,6 +190,22 @@ describe("the OAuth routes", () => {
 })
 
 describe("the /mcp gate", () => {
+  it("answers 401 with the resource metadata URL to a call with no Authorization header at all", async () => {
+    open = build()
+    const res = await open.req("/mcp", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+    })
+    expect(res.status).toBe(401)
+    expect(res.headers.get("www-authenticate")).toContain(
+      `${ISSUER}/.well-known/oauth-protected-resource/mcp`,
+    )
+  })
+
   it("answers 401 with the resource metadata URL to a call with no token", async () => {
     open = build()
     const res = await rpc(open, "nope", { jsonrpc: "2.0", id: 1, method: "tools/list" })
@@ -397,6 +414,22 @@ describe("the request trace", () => {
       ["/signed/*", undefined],
     ])
     expect(JSON.stringify(open.logs)).not.toContain("credential-in-path")
+  })
+
+  it("masks a path whose route matches only after percent-decoding", async () => {
+    open = build()
+    await open.req("/sign%65d/SECRET-TOKEN")
+    expect(open.logs.map((l) => l.path)).toEqual(["/signed/*"])
+    expect(JSON.stringify(open.logs)).not.toContain("SECRET-TOKEN")
+  })
+
+  it("passes a route's immutable response through with the request id, not a 500", async () => {
+    open = build()
+    const res = await open.req("/go", { redirect: "manual" })
+    expect(res.status).toBe(302)
+    expect(res.headers.get("location")).toBe(`${ISSUER}/healthz`)
+    expect(res.headers.get("x-request-id")).toMatch(/^[0-9a-f]{12}$/)
+    expect(open.logs[0]).toMatchObject({ path: "/go", status: 302 })
   })
 
   it("logs the Host guard's refusals too", async () => {

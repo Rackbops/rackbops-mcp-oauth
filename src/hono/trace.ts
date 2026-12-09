@@ -74,7 +74,9 @@ export function requestTrace(logger: TraceLogger, options: RequestTraceOptions):
   const now = options.now ?? Date.now
   const redact = options.redactPath ?? ((path: string) => path)
   return async (c, next) => {
-    const path = redact(new URL(c.req.url).pathname)
+    // c.req.path is the decoded path Hono routes on; the raw pathname would let `/sign%65d/<secret>`
+    // reach a `/signed/:token` route and be logged unmasked.
+    const path = redact(c.req.path)
     if (options.skipPaths?.has(path)) return next()
     const trace: RequestTrace = { correlationId: randomBytes(6).toString("hex") }
     const started = now()
@@ -93,7 +95,14 @@ export function requestTrace(logger: TraceLogger, options: RequestTraceOptions):
     try {
       await runWithTrace(trace, next)
       status = c.res.status
-      c.res.headers.set("X-Request-Id", trace.correlationId)
+      try {
+        c.res.headers.set("X-Request-Id", trace.correlationId)
+      } catch {
+        // Immutable headers (`Response.redirect()`, a proxied `fetch()` response): copy, then set.
+        const copy = new Response(c.res.body, c.res)
+        copy.headers.set("X-Request-Id", trace.correlationId)
+        c.res = copy
+      }
     } finally {
       const ray = c.req.header("cf-ray")
       logger.info("request", {

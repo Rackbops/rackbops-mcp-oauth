@@ -34,6 +34,12 @@ describe("parsePublicHosts", () => {
       expect(() => parsePublicHosts(bad), bad).toThrow(/bare hostname/)
   })
 
+  it("throws on a trailing dot, naming the entry, since it could never match a Host header", () => {
+    expect(() => parsePublicHosts("ok.example.test,app.example.test.")).toThrow(
+      /"app\.example\.test\." must not end with a dot/,
+    )
+  })
+
   it("throws on a list that names no host, which would 403 every public request", () => {
     for (const empty of ["", ",", " , "])
       expect(() => parsePublicHosts(empty), JSON.stringify(empty)).toThrow(/names no hostname/)
