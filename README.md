@@ -66,32 +66,32 @@ Hono app.
 
 ## The shared MCP server pieces
 
-Beside the OAuth server, the package carries the code every Rackbops MCP server had its own copy of
+Beside the OAuth server, the package carries the code every Rackbops MCP server had its own copy of, except the tool registry and dispatcher, which live in `@rackbops/mcp-kit`
 ([#3](https://github.com/Rackbops/rackbops-mcp-oauth/issues/3)). The name is narrower than what it
 holds, kept so existing installs and npm trusted publishing do not move. The root import stays free of
 these: each is a subpath. `hono`, `@modelcontextprotocol/server` and `@modelcontextprotocol/client` are
-optional peer dependencies, but a subpath loads what its row below names as soon as it is imported
-(`/server` loads the SDK even for `buildRegistry` alone). `ajv` is a plain dependency, installed with
-the root import too.
+optional peer dependencies, but a subpath loads what its row below names as soon as it is imported.
+The package has no runtime dependencies of its own.
 
-| Import                        | What it holds                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Needs                                  |
-| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| `@rackbops/mcp-oauth/server`  | `loadContractTools` + `buildRegistry` (the server's `contracts/tools.json` is the only place a schema lives; strict Ajv; a handler not in the contract is a boot error), `buildToolServerFactory` (hand-dispatched `tools/call`: every failure is a `{code, message}` tool result, `environment` added where the output schema has it, `mapError` for an upstream the server knows), `ToolError`, `withContent`, `createBearerVerifier` (for the SDK's `requireBearerAuth`), `createEnvironment` (prod/dev/local label from the issuer host) | `@modelcontextprotocol/server`         |
-| `@rackbops/mcp-oauth/http`    | No Hono, so a `node:http` server can use it: `createHostCheck` (Host/Origin allowlist over `Headers`), `parsePublicHosts`, `resolveClientSource` (the tunnel's client-IP header, last value), `currentTrace`                                                                                                                                                                                                                                                                                                                                 | `@modelcontextprotocol/server`         |
-| `@rackbops/mcp-oauth/hono`    | `hostGuard`, `requestTrace` (one line per request, never a token, query or argument; `redactPath` masks a path that carries a credential), `mountOAuth` (the three routes with 16 KiB caps and the discovery documents), `mountMcp` (bearer gate, per-person rate limit, `after` hook, 405 `Allow`)                                                                                                                                                                                                                                          | `hono`, `@modelcontextprotocol/server` |
-| `@rackbops/mcp-oauth/usr`     | `createUsrMemberCheck({usrUrl, apiKey, app, role})` (usr's role lookup, fail closed, no redirects), `createDelegation({audience, ...})` (a short-lived usr delegation token per person and operation, cached until a minute before expiry), and their errors                                                                                                                                                                                                                                                                                 | --                                     |
-| `@rackbops/mcp-oauth/testing` | `requester`, `fakeIdentity`, `memoryStore`, `pkce`, `register`, `authorize`, `tokens`, `connect`, `mcpClient`: the OAuth flow and an MCP client in-process, for a server's own tests                                                                                                                                                                                                                                                                                                                                                         | `@modelcontextprotocol/client`         |
+| Import                        | What it holds                                                                                                                                                                                                                                                                                       | Needs                                  |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| `@rackbops/mcp-oauth/server`  | `createBearerVerifier` (for the SDK's `requireBearerAuth`), `createEnvironment` (prod/dev/local label from the issuer host)                                                                                                                                                                         | `@modelcontextprotocol/server`         |
+| `@rackbops/mcp-oauth/http`    | No Hono, so a `node:http` server can use it: `createHostCheck` (Host/Origin allowlist over `Headers`), `parsePublicHosts`, `resolveClientSource` (the tunnel's client-IP header, last value), `currentTrace`                                                                                        | `@modelcontextprotocol/server`         |
+| `@rackbops/mcp-oauth/hono`    | `hostGuard`, `requestTrace` (one line per request, never a token, query or argument; `redactPath` masks a path that carries a credential), `mountOAuth` (the three routes with 16 KiB caps and the discovery documents), `mountMcp` (bearer gate, per-person rate limit, `after` hook, 405 `Allow`) | `hono`, `@modelcontextprotocol/server` |
+| `@rackbops/mcp-oauth/usr`     | `createUsrMemberCheck({usrUrl, apiKey, app, role})` (usr's role lookup, fail closed, no redirects), `createDelegation({audience, ...})` (a short-lived usr delegation token per person and operation, cached until a minute before expiry), and their errors                                        | --                                     |
+| `@rackbops/mcp-oauth/testing` | `requester`, `fakeIdentity`, `memoryStore`, `pkce`, `register`, `authorize`, `tokens`, `connect`, `mcpClient`: the OAuth flow and an MCP client in-process, for a server's own tests                                                                                                                | `@modelcontextprotocol/client`         |
 
 A server built on them looks like this (tool handlers and instructions are the server's own):
 
 ```ts
 import { hostGuard, mountMcp, mountOAuth, requestTrace } from "@rackbops/mcp-oauth/hono"
-import { resolveClientSource } from "@rackbops/mcp-oauth/http"
+import { currentTrace, resolveClientSource } from "@rackbops/mcp-oauth/http"
 import {
   buildRegistry,
-  buildToolServerFactory,
+  createToolServerFactory,
   loadContractTools,
-} from "@rackbops/mcp-oauth/server"
+  summaryResult,
+} from "@rackbops/mcp-kit"
 
 const contract = loadContractTools(new URL("../../contracts/tools.json", import.meta.url))
 const registry = buildRegistry(contract, HANDLERS)
@@ -107,12 +107,19 @@ mountOAuth(app, {
 const close = mountMcp(app, {
   oauth,
   store,
-  factory: buildToolServerFactory({
-    name: "my-server",
-    title,
+  factory: createToolServerFactory({
+    info: { name: "my-server", title, version },
     instructions,
     registry,
-    context: (caller) => ({ ...deps, sub: caller.sub }),
+    buildContext: ({ request }) => ({ ...deps, sub: request.authInfo?.clientId }),
+    mapError: () => undefined,
+    internalError: "INTERNAL",
+    maxErrorMessage: 2000, // the kit defaults to 256
+    renderResult: summaryResult,
+    onList: (count) => {
+      const trace = currentTrace()
+      if (trace !== undefined) trace.toolCount = count
+    },
     environment: envLabel,
   }),
   bodyCap: 1024 * 1024,
@@ -120,8 +127,9 @@ const close = mountMcp(app, {
 })
 ```
 
-The trace and the dispatcher share one per-request record (`currentTrace`), so the tool count lands on
-the `/mcp` line only when both come from this package.
+The tool registry and dispatcher are not here: they are `@rackbops/mcp-kit`'s, which every server
+uses. The kit's `onList` hook reports the tool count to this package's request trace (`currentTrace`,
+from `/http`), as above.
 
 ## Shipped identifiers: do not change for a live app
 

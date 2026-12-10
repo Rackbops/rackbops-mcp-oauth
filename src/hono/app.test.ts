@@ -1,9 +1,17 @@
 import type { DatabaseSync } from "node:sqlite"
+import {
+  buildRegistry,
+  createToolServerFactory,
+  loadContractTools,
+  Refusal,
+  summaryResult,
+  ToolError,
+  withContent,
+} from "@rackbops/mcp-kit"
 import { Hono } from "hono"
 import { afterEach, describe, expect, it } from "vitest"
 import { type OAuthApp, oauthConfig } from "../config.js"
-import { buildToolServerFactory, type Caller } from "../server/dispatch.js"
-import { buildRegistry, loadContractTools, ToolError, withContent } from "../server/registry.js"
+import { currentTrace } from "../http/index.js"
 import { type OAuthStore, sha256Hex } from "../store.js"
 import {
   connect,
@@ -40,6 +48,11 @@ class Upstream extends Error {}
 class MapperThrows extends Error {}
 class MapperShape extends Error {}
 class MapperNoCode extends Error {}
+
+interface Caller {
+  sub: string
+  client: string
+}
 
 interface Ctx {
   caller: Caller
@@ -104,13 +117,24 @@ function build(options: { perMinute?: number; after?: () => void; maxErrorMessag
   const close = mountMcp(app, {
     oauth,
     store,
-    factory: buildToolServerFactory<Ctx>({
-      name: "test-app",
-      title: "Test App (dev)",
+    factory: createToolServerFactory<Ctx>({
+      info: { name: "test-app", title: "Test App (dev)", version: "9.8.7" },
       instructions: "Test instructions.",
       registry,
-      context: (caller) => ({ caller }),
-      version: "9.8.7",
+      buildContext: ({ request }) => {
+        const sub = request.authInfo?.clientId
+        if (sub === undefined) return new Refusal("FORBIDDEN", "Not signed in.")
+        const name = request.authInfo?.extra?.client
+        return {
+          caller: { sub, client: typeof name === "string" && name !== "" ? name : "unknown" },
+        }
+      },
+      internalError: "INTERNAL",
+      renderResult: (output) => summaryResult(output),
+      onList: (count) => {
+        const trace = currentTrace()
+        if (trace !== undefined) trace.toolCount = count
+      },
       environment: "dev",
       mapError: (err) => {
         if (err instanceof MapperThrows) throw new Error("mapError bug")

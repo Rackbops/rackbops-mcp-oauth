@@ -78,7 +78,7 @@ export function mountOAuth(app: Hono<any, any, any>, options: MountOAuthOptions)
 export interface MountMcpOptions {
   oauth: OAuthConfig
   store: OAuthStore
-  /** The MCP server for one request (`buildToolServerFactory`). */
+  /** The MCP server for one request (`createToolServerFactory` from `@rackbops/mcp-kit`). */
   factory: McpServerFactory
   /** Largest `/mcp` request body, in bytes. */
   bodyCap: number

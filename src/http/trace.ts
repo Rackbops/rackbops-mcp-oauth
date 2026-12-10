@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks"
 
 // The per-request trace record, shared by the Hono request-trace middleware (`../hono/trace.ts`), which
-// writes the line, and the tool dispatcher (`../server/dispatch.ts`), which adds the tool count to it.
+// writes the line, and the kit's dispatcher through its `onList` hook, which adds the tool count to it.
 // Framework-free so a `node:http` server can keep one too.
 
 export interface RequestTrace {
