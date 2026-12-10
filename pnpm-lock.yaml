@@ -184,10 +184,6 @@ settings:
 importers:
 
   .:
-    dependencies:
-      ajv:
-        specifier: 8.20.0
-        version: 8.20.0
     devDependencies:
       '@biomejs/biome':
         specifier: ^2.5.14
@@ -204,6 +200,9 @@ importers:
       '@types/node':
         specifier: ^26.6.3
         version: 26.6.11
+      ajv:
+        specifier: 8.20.0
+        version: 8.20.0
       hono:
         specifier: ^4.13.19
         version: 4.13.23

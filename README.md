@@ -66,13 +66,12 @@ Hono app.
 
 ## The shared MCP server pieces
 
-Beside the OAuth server, the package carries the code every Rackbops MCP server had its own copy of
+Beside the OAuth server, the package carries the code every Rackbops MCP server had its own copy of, except the tool registry and dispatcher, which live in `@rackbops/mcp-kit`
 ([#3](https://github.com/Rackbops/rackbops-mcp-oauth/issues/3)). The name is narrower than what it
 holds, kept so existing installs and npm trusted publishing do not move. The root import stays free of
 these: each is a subpath. `hono`, `@modelcontextprotocol/server` and `@modelcontextprotocol/client` are
-optional peer dependencies, but a subpath loads what its row below names as soon as it is imported
-`ajv` is a plain dependency, installed with
-the root import too.
+optional peer dependencies, but a subpath loads what its row below names as soon as it is imported.
+The package has no runtime dependencies of its own.
 
 | Import                        | What it holds                                                                                                                                                                                                                                                                                       | Needs                                  |
 | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
@@ -113,7 +112,9 @@ const close = mountMcp(app, {
     instructions,
     registry,
     buildContext: ({ request }) => ({ ...deps, sub: request.authInfo?.clientId }),
+    mapError: () => undefined,
     internalError: "INTERNAL",
+    maxErrorMessage: 2000, // the kit defaults to 256
     renderResult: summaryResult,
     onList: (count) => {
       const trace = currentTrace()
