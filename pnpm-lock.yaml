@@ -198,6 +198,9 @@ importers:
       '@modelcontextprotocol/server':
         specifier: 2.4.0
         version: 2.4.0
+      '@rackbops/mcp-kit':
+        specifier: 0.1.3
+        version: 0.1.3(@modelcontextprotocol/server@2.4.0)(ajv@8.20.0)
       '@types/node':
         specifier: ^26.6.3
         version: 26.6.11
@@ -306,6 +309,13 @@ packages:
 
   '@oxc-project/types@0.155.0':
     resolution: {integrity: sha512-SeE8JPwW1xs1tHeNycjUtUBdhorRa8o4jlvjwk49R7/Z291i+4DQa7JJIgOm/TaYQZx+QrPQbVJ/9c8dMIZN8Q==}
+
+  '@rackbops/mcp-kit@0.1.3':
+    resolution: {integrity: sha512-/TTAcIs6Tn/94XPGlqmvoqxT5hnPwOQ+yfDuTXHtRE6KDwB0IjL0BOfmLhGoCtaA9CGQQ3vO135WbwNLbMz/kQ==}
+    engines: {node: '>=24'}
+    peerDependencies:
+      '@modelcontextprotocol/server': '>=2.3.1 <3'
+      ajv: ^8.20.0
 
   '@rolldown/binding-android-arm-eabi@1.2.15':
     resolution: {integrity: sha512-aLcgK9gIJ3YRvrrtfSBbRa27F5WrpiTaPulnFpsHPxpUHgFlSgnU4854MHwoRGEBhfRJDWCS2WQ7lIjskE9Olw==}
@@ -942,6 +952,11 @@ snapshots:
       zod: 4.6.7
 
   '@oxc-project/types@0.155.0': {}
+
+  '@rackbops/mcp-kit@0.1.3(@modelcontextprotocol/server@2.4.0)(ajv@8.20.0)':
+    dependencies:
+      '@modelcontextprotocol/server': 2.4.0
+      ajv: 8.20.0
 
   '@rolldown/binding-android-arm-eabi@1.2.15':
     optional: true
