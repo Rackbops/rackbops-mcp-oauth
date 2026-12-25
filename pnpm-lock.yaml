@@ -205,7 +205,7 @@ importers:
         version: 8.20.0
       hono:
         specifier: ^4.13.19
-        version: 4.13.23
+        version: 4.13.26
       typescript:
         specifier: ^7.0.0
         version: 7.0.2
@@ -618,8 +618,8 @@ packages:
     engines: {node: ^8.16.0 || ^10.6.0 || >=11.0.0}
     os: [darwin]
 
-  hono@4.13.23:
-    resolution: {integrity: sha512-OS90dj7dcsftEEWCOef8jRbnHE5lbrOq0hNRqjSyPsOnaGZvvfof1KS05hQNb4kUOCfDq1mG3PmHoX37DMnHQg==}
+  hono@4.13.26:
+    resolution: {integrity: sha512-VHFrQfA69ha3J0bpxZ0P0GgoKVv6vMH6kmhYC5jmWfRrDt3z5GspR7UrCSyDAc63reI9VvsfdWvPUXjzNU3xYQ==}
     engines: {node: '>=16.9.0'}
 
   isexe@2.0.0:
@@ -1132,7 +1132,7 @@ snapshots:
   fsevents@2.3.3:
     optional: true
 
-  hono@4.13.23: {}
+  hono@4.13.26: {}
 
   isexe@2.0.0: {}
 
